@@ -801,6 +801,20 @@ class FileSystem:
             Path(self.get_data_directory()) / f"{lens_name}" / "preprocessing"
         )
 
+    def get_archive_directory(self, lens_name, data_band):
+        """Get the directory where data downloaded from public archives is stored.
+
+        :param lens_name: name of the system being analyzed
+        :type lens_name: `str`
+        :param data_band: band of the data being analyzed
+        :type data_band: `str`
+        :return: path to the archive directory
+        :rtype: `str`
+        """
+        return self.path2str(
+            Path(self.get_preprocessing_path(lens_name)) / data_band / "archive"
+        )
+
     def save_star_cutouts(
         self, lens_name, data_band, star_exposures, star_weights, noise_maps
     ):

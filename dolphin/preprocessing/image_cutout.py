@@ -34,6 +34,7 @@ class ImageCutout:
         instrument,
         full_image_file,
         weight_image_file=None,
+        target_coordinates=None,
     ):
         """Initiate the class from the following inputs:
 
@@ -52,6 +53,9 @@ class ImageCutout:
           the path to the inverse variance per-pixel FITS file
           output from drizzling
         :type weight_image_file: `str`
+        :param target_coordinates: (optional) sky position of the lens to center the
+          cutout on. If `None`, the target position in the FITS header is used.
+        :type target_coordinates: `SkyCoord`
         """
         self.io_directory = io_directory
         self.file_system = FileSystem(io_directory)
@@ -67,6 +71,7 @@ class ImageCutout:
         self.instrument = instrument
         self.full_image_file = full_image_file
         self.weight_image_file = weight_image_file
+        self.target_coordinates = target_coordinates
 
     def plot_full_image(self, vmin=-1, vmax=1.5):
         """Plot the full raw image.
@@ -132,14 +137,18 @@ class ImageCutout:
         kwargs_data = {}
 
         # get target position
-        with fits.open(self.full_image_file) as hdul:
-            header = hdul[0].header
-        if self.instrument == "JWST":
-            ra = header["TARG_RA"] * u.deg
-            dec = header["TARG_DEC"] * u.deg
+        if self.target_coordinates is not None:
+            ra = self.target_coordinates.icrs.ra.to(u.deg)
+            dec = self.target_coordinates.icrs.dec.to(u.deg)
         else:
-            ra = header["RA_TARG"] * u.deg
-            dec = header["DEC_TARG"] * u.deg
+            with fits.open(self.full_image_file) as hdul:
+                header = hdul[0].header
+            if self.instrument == "JWST":
+                ra = header["TARG_RA"] * u.deg
+                dec = header["TARG_DEC"] * u.deg
+            else:
+                ra = header["RA_TARG"] * u.deg
+                dec = header["DEC_TARG"] * u.deg
 
         center = SkyCoord(ra, dec)
         print(f"Target RA = {ra:.6f}")

@@ -3,10 +3,12 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import astropy.units as u
 import h5py
 import numpy as np
 import numpy.testing as npt
 import pytest
+from astropy.coordinates import SkyCoord
 
 from dolphin.preprocessing.image_cutout import ImageCutout
 
@@ -201,6 +203,60 @@ class TestImageCutout:
         position = kwargs["position"]
         assert np.isclose(position.ra.deg, 10.002956)
         assert np.isclose(position.dec.deg, 20.002778)
+
+    @patch("dolphin.preprocessing.image_cutout.preprocessing_util.build_mask")
+    @patch("dolphin.preprocessing.image_cutout.preprocessing_util.get_background")
+    @patch("dolphin.preprocessing.image_cutout.preprocessing_util.compute_noise_map")
+    @patch("dolphin.preprocessing.image_cutout.Cutout2D")
+    @patch("dolphin.preprocessing.image_cutout.WCS")
+    @patch("dolphin.preprocessing.image_cutout.plt.tight_layout")
+    @patch("dolphin.preprocessing.image_cutout.plt.show")
+    @patch("dolphin.preprocessing.image_cutout.plt.subplots")
+    @patch("dolphin.preprocessing.image_cutout.fits.open")
+    def test_make_image_cutout_target_coordinates(
+        self,
+        mock_fits_open,
+        mock_subplots,
+        mock_show,
+        mock_tight_layout,
+        mock_wcs,
+        mock_cutout,
+        mock_compute_noise_map,
+        mock_background,
+        mock_build_mask,
+    ):
+        """Test that `target_coordinates` overrides the header target position in
+        :meth:`~dolphin.preprocessing.image_cutout.make_image_cutout`"""
+        hdul = MagicMock()
+        hdul.__enter__.return_value = hdul
+        hdul.__exit__.return_value = None
+        hdul.__getitem__.return_value.data = np.ones((20, 20))
+        hdul.__getitem__.return_value.header = {"RA_TARG": 10.0, "DEC_TARG": 20.0}
+        mock_fits_open.return_value = hdul
+
+        mock_background.return_value = (1.0, 0.5)
+        mock_compute_noise_map.return_value = np.ones((20, 20)) * 0.1
+        mock_cutout.return_value.data = np.ones((10, 10))
+        mock_wcs.return_value.pixel_scale_matrix = np.array(
+            [[1.0e-5, 0.0], [0.0, 1.0e-5]]
+        )
+        mock_build_mask.return_value = np.ones((10, 10))
+        mock_subplots.return_value = (MagicMock(), MagicMock())
+
+        cutout = ImageCutout(
+            _TEST_IO_DIR,
+            lens_name="MOCK",
+            data_band="F814W",
+            instrument="HST",
+            full_image_file="TEST",
+            weight_image_file="TEST",
+            target_coordinates=SkyCoord(30.0 * u.deg, -5.0 * u.deg),
+        )
+        cutout.make_image_cutout(save=False)
+
+        position = mock_cutout.call_args.kwargs["position"]
+        assert np.isclose(position.ra.deg, 30.0)
+        assert np.isclose(position.dec.deg, -5.0)
 
     @patch("dolphin.preprocessing.image_cutout.preprocessing_util.build_mask")
     @patch("dolphin.preprocessing.image_cutout.preprocessing_util.get_background")
