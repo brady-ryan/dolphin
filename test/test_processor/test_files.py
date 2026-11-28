@@ -295,3 +295,93 @@ class TestFileSystem:
             Path(self.file_system.get_preprocessing_path(lens_name="lens_system1"))
             == preprocessing_path
         )
+
+
+class TestCleanPreprocessingWorkspace:
+    """Tests for `FileSystem.clean_preprocessing_workspace`."""
+
+    @staticmethod
+    def make_workspace(root):
+        """Create a mock io directory with modeling inputs and preprocessing products
+        for two systems."""
+        files = [
+            # modeling inputs, which must never be removed
+            "data/lens_a/image_lens_a_F814W.h5",
+            "data/lens_a/psf_lens_a_F814W.h5",
+            "settings/masks/mask_lens_a_F814W.npy",
+            # PSF workspace (current and older layouts)
+            "data/lens_a/preprocessing/F814W/psf_workspace/stars/star_0.fits",
+            "data/lens_a/preprocessing/F814W/psf_workspace/weights/weight_0.fits",
+            "data/lens_a/preprocessing/F160W/stars/star_0.fits",
+            # archival downloads
+            "data/lens_a/preprocessing/F814W/archive/obs_drc.fits",
+            "data/lens_a/preprocessing/F814W/archive/full_image_lens_a_F814W.fits",
+            "data/lens_a/preprocessing/F814W/archive/archive_metadata.json",
+            "data/lens_b/preprocessing/F115W/archive/obs_i2d.fits",
+            "data/lens_b/preprocessing/F115W/archive/archive_metadata.json",
+        ]
+        for file in files:
+            path = Path(root) / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"0" * 1000)
+        return FileSystem(str(root))
+
+    @staticmethod
+    def remaining(root):
+        return sorted(
+            str(p.relative_to(root)) for p in Path(root).rglob("*") if p.is_file()
+        )
+
+    def test_clean_all(self, tmp_path):
+        file_system = self.make_workspace(tmp_path)
+
+        removed = file_system.clean_preprocessing_workspace()
+
+        assert len(removed) == 6
+        assert self.remaining(tmp_path) == [
+            "data/lens_a/image_lens_a_F814W.h5",
+            "data/lens_a/preprocessing/F814W/archive/archive_metadata.json",
+            "data/lens_a/psf_lens_a_F814W.h5",
+            "data/lens_b/preprocessing/F115W/archive/archive_metadata.json",
+            "settings/masks/mask_lens_a_F814W.npy",
+        ]
+        # empty directories are removed
+        assert not (tmp_path / "data/lens_a/preprocessing/F160W").exists()
+        assert not (tmp_path / "data/lens_a/preprocessing/F814W/psf_workspace").exists()
+
+    def test_clean_without_metadata(self, tmp_path):
+        file_system = self.make_workspace(tmp_path)
+
+        file_system.clean_preprocessing_workspace(keep_metadata=False)
+
+        assert not (tmp_path / "data/lens_a/preprocessing").exists()
+        assert not (tmp_path / "data/lens_b/preprocessing").exists()
+        assert (tmp_path / "data/lens_a/image_lens_a_F814W.h5").exists()
+
+    def test_clean_single_lens_and_band(self, tmp_path):
+        file_system = self.make_workspace(tmp_path)
+
+        removed = file_system.clean_preprocessing_workspace(
+            lens_name="lens_a", data_band="F814W", keep_archive_data=True
+        )
+
+        assert sorted(Path(p).name for p in removed) == ["star_0.fits", "weight_0.fits"]
+        remaining = self.remaining(tmp_path)
+        assert "data/lens_a/preprocessing/F814W/archive/obs_drc.fits" in remaining
+        assert "data/lens_a/preprocessing/F160W/stars/star_0.fits" in remaining
+        assert "data/lens_b/preprocessing/F115W/archive/obs_i2d.fits" in remaining
+
+    def test_dry_run(self, tmp_path, capsys):
+        file_system = self.make_workspace(tmp_path)
+        before = self.remaining(tmp_path)
+
+        removed = file_system.clean_preprocessing_workspace(dry_run=True)
+
+        assert len(removed) == 6
+        assert self.remaining(tmp_path) == before
+        assert "Would remove 6 file(s) (0.0 MB)" in capsys.readouterr().out
+
+    def test_missing_directories(self, tmp_path):
+        file_system = FileSystem(str(tmp_path))
+        assert file_system.clean_preprocessing_workspace() == []
+        assert file_system.clean_preprocessing_workspace(lens_name="missing") == []

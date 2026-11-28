@@ -6,6 +6,14 @@ dolphin.preprocessing package
 Submodules
 ----------
 
+dolphin.preprocessing.archive module
+------------------------------------
+
+.. automodule:: dolphin.preprocessing.archive
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 dolphin.preprocessing.image_cutout module
 -----------------------------------------
 
