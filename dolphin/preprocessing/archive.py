@@ -426,3 +426,32 @@ class ArchiveData:
         self.query_observations(instrument_name=instrument_name)
         self.download(obs_id=obs_id, overwrite=overwrite)
         return self.get_image_cutout(), self.get_psf()
+
+    def clean_preprocessing_workspace(
+        self, keep_archive_data=False, keep_metadata=True, dry_run=False
+    ):
+        """Remove the intermediate preprocessing products of this system and band,
+        including the downloaded archival data, once the image cutout and PSF have been
+        saved. See
+        :meth:`~dolphin.processor.files.FileSystem.clean_preprocessing_workspace`.
+
+        :param keep_archive_data: if `True`, keep the downloaded archival data
+        :type keep_archive_data: `bool`
+        :param keep_metadata: if `True`, keep `archive_metadata.json`
+        :type keep_metadata: `bool`
+        :param dry_run: if `True`, only report what would be removed
+        :type dry_run: `bool`
+        :return: paths of the files removed (or that would be removed)
+        :rtype: `list` of `str`
+        """
+        removed_files = self.file_system.clean_preprocessing_workspace(
+            lens_name=self.lens_name,
+            data_band=self.data_band,
+            keep_archive_data=keep_archive_data,
+            keep_metadata=keep_metadata,
+            dry_run=dry_run,
+        )
+        if not dry_run and not keep_archive_data:
+            self.full_image_file = None
+            self.weight_image_file = None
+        return removed_files

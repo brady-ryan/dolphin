@@ -307,3 +307,28 @@ class TestArchiveData:
             assert helper.full_image_file == archive.full_image_file
             assert helper.weight_image_file == archive.weight_image_file
         assert cutout.target_coordinates is self.coordinates
+
+    @patch(f"{_MAST}.download_file", side_effect=fake_download)
+    @patch(f"{_MAST}.get_product_list")
+    @patch(f"{_MAST}.query_criteria")
+    def test_clean_preprocessing_workspace(
+        self, mock_query, mock_products, mock_download, tmp_path
+    ):
+        mock_query.return_value = make_observations()
+        mock_products.return_value = make_products("obs_long", ["DRC"])
+        archive = self.make_archive(tmp_path)
+        full_file, _ = archive.download()
+
+        removed = archive.clean_preprocessing_workspace(dry_run=True)
+        assert len(removed) == 3
+        assert archive.full_image_file == full_file
+
+        removed = archive.clean_preprocessing_workspace()
+        assert len(removed) == 3
+        assert not Path(full_file).exists()
+        archive_dir = Path(
+            archive.file_system.get_archive_directory("RXJ1131", "F814W")
+        )
+        assert (archive_dir / "archive_metadata.json").exists()
+        with pytest.raises(RuntimeError):
+            archive.get_image_cutout()
